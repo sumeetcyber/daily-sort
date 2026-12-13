@@ -4,15 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" id="themeColorMeta" content="#101f32">
-<meta name="daily-sort-build" content="2026-11-28-v69">
-<link rel="manifest" id="appManifest" href="./manifest.webmanifest?v=32">
-<link rel="icon" id="dynamicFavicon" type="image/svg+xml" href="./icons/daily-sort.svg?v=32">
-<link rel="shortcut icon" href="./favicon.ico?v=32">
-<link rel="icon" type="image/png" sizes="32x32" href="./icons/daily-sort-192.png?v=32">
-<link rel="apple-touch-icon" href="./icons/daily-sort-192.png?v=32">
+<meta name="daily-sort-build" content="2026-12-13-v71">
+<link rel="manifest" id="appManifest" href="./manifest.webmanifest?v=71">
+<link rel="icon" id="dynamicFavicon" type="image/svg+xml" href="./icons/daily-sort.svg?v=71">
+<link rel="shortcut icon" href="./favicon.ico?v=71">
+<link rel="icon" type="image/png" sizes="32x32" href="./icons/daily-sort-192.png?v=71">
+<link rel="apple-touch-icon" href="./icons/daily-sort-192.png?v=71">
 <title>Daily Sort</title>
-<link rel="stylesheet" href="./css/app.css?v=69">
-<link rel="stylesheet" href="./css/task-editor.css?v=63">
+<link rel="stylesheet" href="./css/app.css?v=71">
+<link rel="stylesheet" href="./css/task-editor.css?v=71">
 </head>
 <body>
 <div class="wrap">
@@ -34,13 +34,16 @@
     <div class="clock" id="localClock" aria-label="Local time">--:--:--</div>
   </header>
   <section class="capture">
-    <textarea id="bulkInput" placeholder="Paste tasks here — one task per line&#10;&#10;study for exam&#10;buy shoe powder&#10;call RTO&#10;finish assignment"></textarea>
+    <div class="capture-editor-wrap">
+      <textarea id="bulkInput" placeholder="Paste tasks here — one task per line&#10;&#10;study for exam&#10;buy shoe powder&#10;call RTO&#10;finish assignment"></textarea>
+      <button class="capture-expand" id="expandCapture" type="button" aria-expanded="false" title="Expand or shrink the paste box" aria-label="Expand paste box">⤢</button>
+    </div>
     <div class="capture-actions">
       <button class="btn primary" id="addToday">📥 Add to Today</button>
       <button class="btn" id="addLater">🗓️ Add to Not Today</button>
     </div>
   </section>
-  <div class="draft-tools"><span id="draftStatus" aria-live="polite">Draft autosave is on</span></div>
+  <div class="draft-tools"><span id="draftStatus" aria-live="polite">Draft autosave is on</span><span class="network-status" id="networkStatus" role="status" aria-live="polite"><i></i> Checking internet…</span><button class="mini-status-button" id="refreshApp" type="button" title="Check for updates and reload">⟳ Reload</button></div>
   <div class="toolbar">
     <button class="btn" id="clearCompleted">Clear completed</button>
     <button class="btn" id="exportData">Export</button>
@@ -48,6 +51,7 @@
     <button class="btn settings-main-btn" id="sessionBtn">⚙ Settings</button>
     <button class="btn" id="undoAction" title="Undo the last change" disabled>↶ Undo</button>
     <button class="btn" id="redoAction" title="Redo the last undone change" disabled>↷ Redo</button>
+    <button class="btn" id="removeAllColors" type="button" title="Remove colours from every task">Remove all colours</button>
     <input type="file" id="importFile" accept=".json" hidden>
   </div>
   <div class="bulk-tools" aria-label="Task selection and arrangement">
@@ -59,6 +63,7 @@
 </select>
     <button class="btn" id="applySelectedColor">Apply color</button>
     <button class="btn" id="removeSelectedColor">Remove color</button>
+    <button class="btn" id="selectAllTasks" type="button">Select all</button>
     <span class="selection-count" id="selectionCount">0 selected</span>
     <button class="btn clear-selection-btn" id="clearSelection" type="button" hidden>✕ Unselect all</button>
     <button class="btn delete-selected-btn" id="deleteSelected" type="button" hidden>🗑️ Delete selected</button>
@@ -110,7 +115,17 @@
         <div>
           <div class="panel-title">☀️ Today</div>
         </div>
-        <div class="panel-head-actions"><button class="dump-btn" id="dumpToday" title="Move all Today task titles into the paste box">⇧</button><div class="count" id="todayCount">0</div></div>
+        <div class="panel-head-actions">
+          <div class="quick-add-wrap">
+            <button class="quick-add-btn" id="quickAddToday" type="button" aria-haspopup="true" aria-expanded="false" title="Add an item to Today">＋</button>
+            <div class="quick-add-menu" id="quickMenuToday" hidden>
+              <button type="button" data-quick-add="task">🧵 Text / string</button>
+              <button type="button" data-quick-add="checklist">✅ Checklist</button>
+              <button type="button" data-quick-add="header">#️⃣ Header</button>
+              <button type="button" data-quick-add="emoji">✅ #️⃣ 🧵 Emoji string</button>
+            </div>
+          </div>
+          <button class="dump-btn" id="dumpToday" title="Move all Today task titles into the paste box">⇧</button><div class="count" id="todayCount">0</div></div>
       </div>
       <div class="cards" id="todayCards" data-zone="today"></div>
     </section>
@@ -119,7 +134,17 @@
         <div>
           <div class="panel-title">🌙 Not Today</div>
         </div>
-        <div class="panel-head-actions"><button class="dump-btn" id="dumpLater" title="Move all Not Today task titles into the paste box">⇧</button><div class="count" id="laterCount">0</div></div>
+        <div class="panel-head-actions">
+          <div class="quick-add-wrap">
+            <button class="quick-add-btn" id="quickAddLater" type="button" aria-haspopup="true" aria-expanded="false" title="Add an item to Not Today">＋</button>
+            <div class="quick-add-menu" id="quickMenuLater" hidden>
+              <button type="button" data-quick-add="task">🧵 Text / string</button>
+              <button type="button" data-quick-add="checklist">✅ Checklist</button>
+              <button type="button" data-quick-add="header">#️⃣ Header</button>
+              <button type="button" data-quick-add="emoji">✅ #️⃣ 🧵 Emoji string</button>
+            </div>
+          </div>
+          <button class="dump-btn" id="dumpLater" title="Move all Not Today task titles into the paste box">⇧</button><div class="count" id="laterCount">0</div></div>
       </div>
       <div class="cards" id="laterCards" data-zone="later"></div>
     </section>
@@ -241,9 +266,9 @@ Task text
   </section>
 </div>
 <div class="toast" id="toast"></div>
-<script src="./js/core.js?v=68"></script>
-<script src="./js/cache.js?v=67"></script>
-<script src="./js/ui/settings-escape.js?v=63"></script>
-<script src="./js/tasks/card-layout.js?v=63"></script>
+<script src="./js/core.js?v=71"></script>
+<script src="./js/cache.js?v=71"></script>
+<script src="./js/ui/settings-escape.js?v=71"></script>
+<script src="./js/tasks/card-layout.js?v=71"></script>
 </body>
 </html>

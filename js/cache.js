@@ -1,6 +1,6 @@
 
 if("serviceWorker" in navigator && location.protocol==="https:"){
-  const DS_SW_BUILD="2026-11-28-v68";
+  const DS_SW_BUILD="2026-12-13-v71";
   let dsRegistration=null,dsLastFreshCheck=0;
   let dsHadController=!!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange",()=>{
@@ -20,7 +20,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   }
   window.addEventListener("load",()=>checkDailySortCache(true));
   window.addEventListener("pageshow",()=>checkDailySortCache());
-  window.addEventListener("focus",()=>checkDailySortCache());
+  window.addEventListener("focus",()=>checkDailySortCache(true));
+  setInterval(()=>checkDailySortCache(true),60000);
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")checkDailySortCache(true);});
 }
 function fitLandscapeBoard(){

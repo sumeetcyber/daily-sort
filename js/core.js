@@ -53,7 +53,7 @@ function id(){
 }
 
 const undoStack=[],redoStack=[];
-let lastSavedSnapshot=null,suppressUndoCapture=false,lastDraftSnapshot="",suppressDraftCapture=false;
+let lastSavedSnapshot=null,suppressUndoCapture=false,lastDraftSnapshot="",suppressDraftCapture=false,localDraftChangeAt=0;
 function currentDraft(){return document.getElementById("bulkInput")?.value||"";}
 function updateUndoButton(){const u=document.getElementById("undoAction"),r=document.getElementById("redoAction");if(u)u.disabled=!undoStack.length;if(r)r.disabled=!redoStack.length;}
 function pushHistory(entry){undoStack.push(entry);if(undoStack.length>100)undoStack.shift();redoStack.length=0;updateUndoButton();}
@@ -93,13 +93,17 @@ function escapeHtml(s){
 
 function persistDraft(){
  const box=document.getElementById("bulkInput");if(!box)return;const value=box.value;
- if(!suppressDraftCapture&&value!==lastDraftSnapshot)pushHistory({type:"draft",before:lastDraftSnapshot,after:value});
+ if(!suppressDraftCapture&&value!==lastDraftSnapshot){pushHistory({type:"draft",before:lastDraftSnapshot,after:value});localDraftChangeAt=Date.now();}
  lastDraftSnapshot=value;try{localStorage.setItem(DRAFT_KEY,value);}catch(e){}
  const status=document.getElementById("draftStatus");if(status)status.textContent="Draft saved locally · "+new Date().toLocaleTimeString("en-GB",{hour12:false});queueCloudSave();
 }
 function initDrafts(){
  const box=document.getElementById("bulkInput");try{box.value=localStorage.getItem(DRAFT_KEY)||"";}catch(e){}
- lastDraftSnapshot=box.value;box.addEventListener("input",persistDraft);box.addEventListener("blur",()=>{try{localStorage.setItem(DRAFT_KEY,box.value);}catch(e){}});
+ lastDraftSnapshot=box.value;
+ // Preserve a previously saved local draft if the app starts while offline and
+ // reconnects before that draft has been sent to the cloud.
+ if(box.value.trim())localDraftChangeAt=Date.now();
+ box.addEventListener("input",persistDraft);box.addEventListener("blur",()=>{try{localStorage.setItem(DRAFT_KEY,box.value);}catch(e){}});
 }
 
 function parseBulkTasks(input){
@@ -320,29 +324,38 @@ const TASK_PALETTES={Forest:{bg:"#244B3A",fg:"#E5F5E9"},Ocean:{bg:"#263D62",fg:"
 const TASK_COLORS=Object.fromEntries(Object.entries(TASK_PALETTES).map(([n,p])=>[n,p.bg]));
 const TASK_TEXT_COLORS=Object.fromEntries(Object.entries(TASK_PALETTES).map(([n,p])=>[n,p.fg]));
 function parseColorSyntax(text){
-  const raw=String(text||"");
-  const patterns=[
-    /^\s*\{\{(Purple|Blue|Cyan|Teal|Green|Lime|Yellow|Orange|Red|Pink|Rose|White)\}\}\s*([\s\S]*?)\s*\{\{\/Color\}\}\s*$/i
-  ];
-  for(const re of patterns){
-    const m=raw.match(re);if(!m)continue;
-    const name=Object.keys(TASK_COLORS).find(k=>k.toLowerCase()===m[1].toLowerCase())||null;
-    return {color:name?TASK_COLORS[name]:(m[1].startsWith("#")?m[1]:null),textColor:name?TASK_TEXT_COLORS[name]:null,name,body:m[2]};
+  let raw=String(text??"").trim();
+  const openLine=/^\{\{([A-Za-z]+)\}\}\s*/;
+  const closeTail=/(?:\s*\{\{\/Color\}\})+\s*$/i;
+  const opened=[];
+  let match;
+  while((match=raw.match(openLine))){
+    opened.push(match[1]);
+    raw=raw.slice(match[0].length);
   }
-  return {color:null,textColor:null,name:null,body:raw};
+  if(opened.length&&closeTail.test(raw)){
+    raw=raw.replace(closeTail,"").trim();
+    const chosen=opened[0];
+    const name=Object.keys(TASK_COLORS).find(k=>k.toLowerCase()===chosen.toLowerCase())||null;
+    return {color:name?TASK_COLORS[name]:(/^#[0-9a-f]{6}$/i.test(chosen)?chosen:null),textColor:name?TASK_TEXT_COLORS[name]:null,name,body:raw};
+  }
+  return {color:null,textColor:null,name:null,body:String(text??"")};
 }
-function withColorSyntax(body,name){return name?`{{${name}}}\n${body}\n{{/Color}}`:body;}
+function withColorSyntax(body,name){const clean=parseColorSyntax(body).body;return name?`{{${name}}}\n${clean}\n{{/Color}}`:clean;}
 
 function parseToggleList(text){
   const source=parseColorSyntax(text).body;
-  const raw=String(source||"");
-  const titled=raw.match(/^\s*\+\+\+\+[ \t]+(.+?)[ \t]+\/\/\/\/\s*\r?\n([\s\S]*?)\r?\n\+\+\+\+\s*$/);
-  if(!titled)return null;
-  const rows=titled[2].split(/\r?\n/).filter(line=>line.length>0).map((line,index)=>{
+  const raw=String(source||"").trim();
+  const match=raw.match(/^\+\+\+\+[ \t]*(.*?)\s*\r?\n([\s\S]*?)\r?\n\+\+\+\+\s*$/);
+  if(!match)return null;
+  const heading=String(match[1]||"").trim();
+  const titleMatch=heading.match(/^(.*?)\s*\/\/\/\/\s*$/);
+  const title=titleMatch?titleMatch[1].trim():(heading||"Checklist");
+  const rows=match[2].split(/\r?\n/).filter(line=>line.trim().length>0).map((line,index)=>{
     const item=line.match(/^\s*\[([ xX])\]\s?(.*)$/);
     return {done:!!item&&item[1].toLowerCase()==="x",text:item?item[2]:line,index};
   });
-  rows.title=titled[1].trim();
+  rows.title=title;
   return rows;
 }
 function toggleListMarkup(t){
@@ -353,7 +366,7 @@ function toggleListMarkup(t){
       <input type="checkbox" data-action="toggle-item" ${item.done?"checked":""} aria-label="Toggle list item">
       <input type="text" data-action="edit-item" value="${escapeHtml(item.text)}" aria-label="Toggle list item text">
       <span class="toggle-row-tools"><button type="button" data-action="item-up" aria-label="Move item up" title="Move up" ${i===0?"disabled":""}>↑</button><button type="button" data-action="item-down" aria-label="Move item down" title="Move down" ${i===parsed.length-1?"disabled":""}>↓</button></span>
-    </div>`).join("")}</div>`;
+    </div>`).join("")}<button class="add-subtask-btn" type="button" data-action="add-subtask">＋ Add subtask</button></div>`;
 }
 function taskToolbar(t,number){
   const direction=t.zone==="later"?"⇦":"⇨";
@@ -375,7 +388,7 @@ function taskCard(t,number){
   const checklist=parseToggleList(t.text);
   const title=escapeHtml(parseColorSyntax(t.text).body).replace(/\n/g,"<br>");
   const content=checklist
-    ? `<div class="toggle-list-heading"><button class="toggle-list-collapse" data-action="toggle-list-collapse" aria-expanded="${!t.listCollapsed}" title="${t.listCollapsed?"Expand":"Collapse"} list">${t.listCollapsed?"▸":"▾"}</button><input class="toggle-list-title-edit" data-action="toggle-list-title" type="text" value="${escapeHtml(checklist.title)}" aria-label="Edit checklist title" title="Edit checklist title"><span class="toggle-list-count">${checklist.length} items</span></div>${t.listCollapsed?"":toggleListMarkup(t)}`
+    ? `<div class="toggle-list-heading"><button class="toggle-list-collapse" data-action="toggle-list-collapse" aria-expanded="${!t.listCollapsed}" title="${t.listCollapsed?"Expand":"Collapse"} list">${t.listCollapsed?"▸":"▾"}</button><input class="toggle-list-title-edit" data-action="toggle-list-title" type="text" value="${escapeHtml(checklist.title)}" aria-label="Edit checklist title" title="Edit checklist title"><button class="add-subtask-heading" type="button" data-action="add-subtask" title="Add a checklist item" aria-label="Add a checklist item">＋</button></div>${t.listCollapsed?"":toggleListMarkup(t)}`
     : `<div class="task-title-edit" data-action="title" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Task title" spellcheck="false"><span class="task-text-content" data-task-text>${title}</span></div>`;
   return `<article class="card ${t.done?"done":""} ${t.open?"open":""} ${selectedTaskIds.has(t.id)?"selected":""}" draggable="true" data-id="${t.id}" ${color?`data-task-color style="--task-color:${color};--task-bg:${color};--task-fg:${textColor||"#FFFFFF"}"`:""}>
     <div class="card-main"><span class="task-number" aria-hidden="true">${number}</span><div class="task-body">${content}<button class="insert-below" data-action="insert-below" type="button" title="Add task below" aria-label="Add task below">＋</button>${taskToolbar(t,number)}</div></div>
@@ -396,7 +409,7 @@ function renderCards(){
     });
     pushGroup();
     const markup=groups.map(g=>{
-      if(!g.items.length)return "";
+      if(!g.header&&!g.items.length)return "";
       const cards=g.items.map(t=>taskCard(t,all.indexOf(t)+1)).join("");
       // Keep the original editable/selectable green capsule. It is sticky only
       // within this task-section, so it remains visible while its grouped tasks
@@ -404,7 +417,9 @@ function renderCards(){
       // The explicit closing marker starts a fresh ungrouped group below.
       if(!g.header)return cards;
       const hi=parseColorSyntax(g.header.text);
-      const heading=`<div class="section-header-card ${selectedTaskIds.has(g.header.id)?"selected":""}" role="heading" aria-level="2" draggable="true" data-id="${g.header.id}" ${hi.color?`data-task-color style="--task-bg:${hi.color};--task-fg:${hi.textColor||"#fff"}"`:""}><span class="section-header-title" contenteditable="${selectedTaskIds.has(g.header.id)?"false":"true"}" spellcheck="false" aria-label="Edit section header">${escapeHtml(hi.body)}</span></div>`;
+      const headerBg=g.header.colorHex||hi.color;
+      const headerFg=g.header.textColorHex||hi.textColor||"#FFFFFF";
+      const heading=`<div class="section-header-card ${selectedTaskIds.has(g.header.id)?"selected":""}" role="heading" aria-level="2" draggable="true" data-id="${g.header.id}" ${headerBg?`data-task-color style="--task-color:${headerBg};--task-bg:${headerBg};--task-fg:${headerFg}"`:""}><span class="section-header-title" contenteditable="${selectedTaskIds.has(g.header.id)?"false":"true"}" spellcheck="false" aria-label="Edit section header">${escapeHtml(hi.body)}</span></div>`;
       return `<section class="task-section">${heading}${cards}</section>`;
     }).join("");
     container.innerHTML=markup||(q?`<div class="empty search-empty">No ${zone==="today"?"Today":"Not Today"} tasks match “${escapeHtml(q)}”.</div>`:`<div class="empty">${zone==="today"?"No tasks for today.<br>Paste a bunch above and start sorting.":"Nothing parked here.<br>Drag a task here when it isn't today's problem."}</div>`);
@@ -438,15 +453,22 @@ function bindHeaderActions(){
       if(e.key==="Enter"){e.preventDefault();editor.blur();}
       if(e.key==="Escape"){e.preventDefault();editor.blur();}
     });
-    editor.addEventListener("input",()=>{
+    const syncHeaderText=()=>{
       const value=(editor.innerText||editor.textContent||"").replace(/\r/g,"").trim();
-      const parsed=parseColorSyntax(item.text);
-      item.text=withColorSyntax(value,parsed.name);
-    });
+      const typed=parseColorSyntax(value);
+      const existing=parseColorSyntax(item.text);
+      const chosen=typed.name||existing.name;
+      item.text=withColorSyntax(typed.name?typed.body:value,chosen);
+      if(chosen&&TASK_COLORS[chosen]){
+        item.colorHex=TASK_COLORS[chosen];item.textColorHex=TASK_TEXT_COLORS[chosen];item.colorName=chosen;
+        header.dataset.taskColor="";header.style.setProperty("--task-color",TASK_COLORS[chosen]);
+        header.style.setProperty("--task-bg",TASK_COLORS[chosen]);header.style.setProperty("--task-fg",TASK_TEXT_COLORS[chosen]);
+      }
+    };
+    editor.addEventListener("input",syncHeaderText);
     editor.addEventListener("blur",()=>{
-      const value=(editor.innerText||editor.textContent||"").replace(/\r/g,"").trim();
-      const parsed=parseColorSyntax(item.text);
-      item.text=withColorSyntax(value,parsed.name);
+      syncHeaderText();
+      editor.textContent=parseColorSyntax(item.text).body;
       save();
     });
     editor.addEventListener("pointerdown",e=>e.stopPropagation());
@@ -692,16 +714,28 @@ function bindActions(){
       const parsed=parseToggleList(t.text);if(!parsed)return;
       const rows=[...card.querySelectorAll(".toggle-list-row")];
       const colorInfo=parseColorSyntax(t.text);
-      const listTitle=parsed.title&&parsed.title!=="Checklist"?parsed.title:"";
-      const listSource="++++"+(listTitle?" "+listTitle+" ////":"")+"\n"+rows.map(row=>{
-        const checked=row.querySelector('[data-action="toggle-item"]').checked;
-        const label=row.querySelector('[data-action="edit-item"]').value;
-        return (checked?"[x] ":"[ ] ")+label;
+      const titleEditor=card.querySelector('[data-action="toggle-list-title"]');
+      const listTitle=(titleEditor?.value||parsed.title||"Checklist").trim()||"Checklist";
+      const listSource="++++ "+listTitle+" ////\n"+rows.map(row=>{
+        const check=row.querySelector('[data-action="toggle-item"]');
+        const label=row.querySelector('[data-action="edit-item"]');
+        return (check?.checked?"[x] ":"[ ] ")+(label?.value??"");
       }).join("\n")+"\n++++";
       t.text=colorInfo.name?withColorSyntax(listSource,colorInfo.name):listSource;
       save();
     };
     bindToggleRowControls(card,t,syncToggleText);
+    card.querySelectorAll('[data-action="add-subtask"]').forEach(addButton=>addButton.onclick=e=>{
+      e.preventDefault();e.stopPropagation();
+      if(t.listCollapsed){t.listCollapsed=false;save();render();requestAnimationFrame(()=>document.querySelector(`.card[data-id="${tid}"] [data-action="add-subtask"]`)?.click());return;}
+      const list=card.querySelector('.toggle-list');if(!list)return;
+      const row=document.createElement('div');row.className='toggle-list-row';row.dataset.listIndex=String(list.querySelectorAll(':scope > .toggle-list-row').length);
+      row.innerHTML='<input type="checkbox" data-action="toggle-item" aria-label="Toggle list item"><input type="text" data-action="edit-item" value="" aria-label="Toggle list item text"><span class="toggle-row-tools"><button type="button" data-action="item-up" aria-label="Move item up" title="Move up">↑</button><button type="button" data-action="item-down" aria-label="Move item down" title="Move down" disabled>↓</button></span>';
+      list.insertBefore(row,list.querySelector('[data-action="add-subtask"]'));
+      const allRows=[...list.querySelectorAll(':scope > .toggle-list-row')];
+      allRows.forEach((r,i)=>{r.dataset.listIndex=String(i);const up=r.querySelector('[data-action="item-up"]');const down=r.querySelector('[data-action="item-down"]');if(up)up.disabled=i===0;if(down)down.disabled=i===allRows.length-1;});
+      syncToggleText();row.querySelector('[data-action="edit-item"]')?.focus();
+    });
     card.addEventListener("input",e=>{
       if(e.target.matches('[data-action="toggle-list-title"],[data-action="edit-item"]'))syncToggleText();
     });
@@ -852,6 +886,52 @@ function removeColorFromSelected(){
   });
   save();render();toast("Color removed from selected tasks");
 }
+function selectAllTasks(){
+  state.tasks.filter(t=>isRegularTask(t)||t.isHeader).forEach(t=>selectedTaskIds.add(t.id));
+  document.querySelectorAll('.card[data-id],.section-header-card[data-id]').forEach(card=>{
+    const selected=selectedTaskIds.has(card.dataset.id);
+    card.classList.toggle('selected',selected);
+    const checkbox=card.querySelector('[data-action="select-task"]');
+    if(checkbox)checkbox.checked=selected;
+  });
+  updateSelectionCount();
+  toast(`${selectedTaskIds.size} items selected`);
+}
+function removeAllTaskColors(){
+  let changed=0;
+  state.tasks.forEach(t=>{
+    if(!isRegularTask(t) && !t.isHeader) return;
+    const parsed=parseColorSyntax(t.text);
+    if(parsed.name||t.colorHex||t.textColorHex||t.colorName){
+      t.text=parsed.body;
+      delete t.colorHex;delete t.textColorHex;delete t.colorName;
+      changed++;
+    }
+  });
+  save();render();toast(changed?`Removed colours from ${changed} items`:'No task colours to remove');
+}
+function addQuickItem(zone,kind){
+  const now=Date.now();
+  let item=null,focusSelector='[data-action="title"]';
+  if(kind==='header'){
+    item={id:id(),text:'New header',zone,isHeader:true,created:now};
+    state.tasks.push(item);
+    state.tasks.push({id:id(),text:'',zone,isHeaderEnd:true,created:now+1});
+    focusSelector='.section-header-title';
+  }else if(kind==='checklist'){
+    item={id:id(),text:'++++ Checklist ////\n[ ] New subtask\n++++',notes:'',zone,done:false,open:false,listCollapsed:false,created:now};
+    state.tasks.push(item);focusSelector='[data-action="edit-item"]';
+  }else{
+    const text=kind==='emoji'?'✅ #️⃣ 🧵':'';
+    item={id:id(),text,notes:'',zone,done:false,open:false,created:now};
+    state.tasks.push(item);
+  }
+  save();render();
+  if(item){const node=document.querySelector(`[data-id="${item.id}"] ${focusSelector}`);if(node){node.focus();if(node.select)node.select();}}
+  document.querySelectorAll('.quick-add-menu').forEach(menu=>menu.hidden=true);
+  document.querySelectorAll('.quick-add-btn').forEach(button=>button.setAttribute('aria-expanded','false'));
+  toast(kind==='header'?'Header added':kind==='checklist'?'Checklist added':kind==='emoji'?'Emoji string added':'Task added');
+}
 function pruneEmptySectionMarkers(){
   const result=[];let activeHeader=null,children=[];
   const flush=(endMarker=null)=>{
@@ -882,7 +962,7 @@ function clearCompleted(){
     if(remaining.length!==parsed.length){
       const colorInfo=parseColorSyntax(t.text);
       const title=parsed.title;
-      const rebuilt="++++ "+title+" ////\n"+remaining.map(item=>"[ ] "+item.text).join("\n")+"\n++++";
+      const rebuilt="++++ "+(title||"Checklist")+" ////\n"+remaining.map(item=>"[ ] "+item.text).join("\n")+"\n++++";
       t.text=colorInfo.name?withColorSyntax(rebuilt,colorInfo.name):rebuilt;
     }
   });
@@ -1147,7 +1227,7 @@ async function setupRealtime(token=getSessionToken()){
         if(!Array.isArray(remoteState?.tasks))return;
         applyingRemote=true;
         state={tasks:remoteState.tasks};
-        if(typeof remote?.draft === "string"){const box=document.getElementById("bulkInput");if(box && document.activeElement!==box){box.value=remote.draft;try{localStorage.setItem(DRAFT_KEY,remote.draft)}catch(e){}}}
+        if(typeof remote?.draft === "string"){const box=document.getElementById("bulkInput");if(box && document.activeElement!==box && !localDraftChangeAt){box.value=remote.draft;lastDraftSnapshot=remote.draft;try{localStorage.setItem(DRAFT_KEY,remote.draft)}catch(e){}}}
         state.tasks.forEach(t=>{delete t.groupId;if(!t.zone)t.zone="today";if(!("notes" in t))t.notes="";if(!("open" in t))t.open=false;});
         localStorage.setItem(STORAGE,JSON.stringify(state));
         if(remote?.theme&&THEMES[remote.theme])applyTheme(remote.theme,false);
@@ -1175,7 +1255,12 @@ async function pullCloud(tokenOverride=null){
         const remoteState=remote?.state || remote;
         if(!Array.isArray(remoteState?.tasks)) throw new Error("Invalid session data");
         const importedState={tasks:remoteState.tasks};
-        if(typeof remote?.draft === "string"){const box=document.getElementById("bulkInput");if(box){box.value=remote.draft;try{localStorage.setItem(DRAFT_KEY,remote.draft)}catch(e){}}}
+        let preservedLocalDraft=false;
+        if(typeof remote?.draft === "string"){
+          const box=document.getElementById("bulkInput");
+          if(box && localDraftChangeAt){preservedLocalDraft=true;}
+          else if(box){box.value=remote.draft;lastDraftSnapshot=remote.draft;localDraftChangeAt=0;try{localStorage.setItem(DRAFT_KEY,remote.draft)}catch(e){}}
+        }
         importedState.tasks.forEach(t=>delete t.groupId);
         if(remote?.theme && THEMES[remote.theme]) applyTheme(remote.theme,false);
         state=importedState;
@@ -1183,6 +1268,7 @@ async function pullCloud(tokenOverride=null){
         render();
         cloudReady=true;
         updateCloudStatus("Cloud: connected — imported session");
+        if(preservedLocalDraft)queueCloudSave();
         toast("Session restored");
         return true;
       }
@@ -1258,6 +1344,12 @@ document.getElementById("addToday").onclick=()=>addTasksFromText("today");
 document.getElementById("addLater").onclick=()=>addTasksFromText("later");
 document.getElementById("dumpToday").onclick=()=>dumpZone("today");
 document.getElementById("dumpLater").onclick=()=>dumpZone("later");
+[['quickAddToday','quickMenuToday','today'],['quickAddLater','quickMenuLater','later']].forEach(([buttonId,menuId,zone])=>{
+  const button=document.getElementById(buttonId),menu=document.getElementById(menuId);if(!button||!menu)return;
+  button.addEventListener('click',e=>{e.stopPropagation();const opening=menu.hidden;document.querySelectorAll('.quick-add-menu').forEach(m=>m.hidden=true);document.querySelectorAll('.quick-add-btn').forEach(b=>b.setAttribute('aria-expanded','false'));menu.hidden=!opening;button.setAttribute('aria-expanded',opening?'true':'false');});
+  menu.querySelectorAll('[data-quick-add]').forEach(option=>option.addEventListener('click',()=>addQuickItem(zone,option.dataset.quickAdd)));
+});
+document.addEventListener('click',e=>{if(!e.target.closest('.quick-add-wrap')){document.querySelectorAll('.quick-add-menu').forEach(m=>m.hidden=true);document.querySelectorAll('.quick-add-btn').forEach(b=>b.setAttribute('aria-expanded','false'));}});
 document.getElementById("bulkInput").addEventListener("keydown",e=>{
   if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){
     e.preventDefault();
@@ -1518,6 +1610,21 @@ document.getElementById("undoAction").onclick=undoLastAction;
 document.getElementById("redoAction").onclick=redoLastAction;
 document.getElementById("applySelectedColor").onclick=applyColorToSelected;
 document.getElementById("removeSelectedColor").onclick=removeColorFromSelected;
+document.getElementById("selectAllTasks").onclick=selectAllTasks;
+document.getElementById("removeAllColors").onclick=removeAllTaskColors;
+const expandCaptureButton=document.getElementById('expandCapture');
+expandCaptureButton?.addEventListener('click',()=>{
+  const capture=document.querySelector('.capture');const expanded=capture.classList.toggle('capture-expanded');
+  expandCaptureButton.setAttribute('aria-expanded',expanded?'true':'false');
+  expandCaptureButton.setAttribute('aria-label',expanded?'Shrink paste box':'Expand paste box');
+  expandCaptureButton.title=expanded?'Shrink paste box':'Expand paste box';
+  expandCaptureButton.textContent=expanded?'⤡':'⤢';
+});
+document.getElementById('refreshApp')?.addEventListener('click',async()=>{
+  const button=document.getElementById('refreshApp');button.disabled=true;button.textContent='↻ Checking…';
+  try{if('serviceWorker' in navigator){const reg=await navigator.serviceWorker.getRegistration();if(reg)await reg.update();}}catch(e){}
+  location.reload();
+});
 
 load();
 lastSavedSnapshot=JSON.stringify(state);
@@ -1525,6 +1632,7 @@ initDrafts();
 applyTheme(localStorage.getItem(THEME_KEY)||"Paper",false);
 render();
 const bootSessionToken=getSessionToken();
+let initialCloudAttemptInFlight=true;
 const tokenField=document.getElementById("sessionToken");
 if(tokenField)tokenField.value=bootSessionToken;
 (async()=>{
@@ -1543,8 +1651,79 @@ if(tokenField)tokenField.value=bootSessionToken;
     console.error("Daily Sort cloud startup failed",err);
     updateCloudStatus("Cloud: unavailable · local tasks remain available · "+(err?.message||"connection failed"));
     if(field)field.value=localStorage.getItem(SESSION_KEY)||bootSessionToken;
-  }
+  }finally{initialCloudAttemptInFlight=false;}
 })();
+
+let internetProbeBusy=false;
+let cloudReconnectBusy=false;
+async function checkInternetEveryFiveSeconds(){
+  if(internetProbeBusy)return;
+  internetProbeBusy=true;
+  let reachable=false;
+  try{
+    if(navigator.onLine){
+      const controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort(),3500);
+      try{
+        await fetch(SUPABASE_URL+"/rest/v1/",{
+          method:"HEAD",cache:"no-store",signal:controller.signal,
+          headers:{apikey:SUPABASE_PUBLISHABLE_KEY}
+        });
+        reachable=true;
+      }finally{clearTimeout(timeout);}
+    }
+  }catch(e){reachable=false;}
+  const badge=document.getElementById("networkStatus");
+  if(badge){
+    badge.classList.toggle("is-online",reachable);
+    badge.classList.toggle("is-offline",!reachable);
+    badge.innerHTML=reachable?"<i></i> Internet connected":"<i></i> No internet connection";
+    badge.title="Connectivity is checked every 5 seconds";
+  }
+  if(reachable&&!initialCloudAttemptInFlight&&!cloudReady&&!cloudReconnectBusy){
+    cloudReconnectBusy=true;
+    try{
+      const localTasks=JSON.parse(JSON.stringify(state.tasks||[]));
+      const localDraft=currentDraft();
+      const localTasksChanged=localChangeAt>0;
+      const localDraftChanged=localDraftChangeAt>0;
+      await setupRealtime(getSessionToken());
+      const pulled=await pullCloud(getSessionToken());
+      if(pulled){
+        const cloudTasks=JSON.parse(JSON.stringify(state.tasks||[]));
+        const localIds=new Set(localTasks.map(t=>t.id));
+        const cloudIds=new Set(cloudTasks.map(t=>t.id));
+        // Keep local-only tasks and locally edited ordering/content when the
+        // user made changes before reconnecting; otherwise prefer cloud order.
+        const merged=localTasksChanged
+          ? [...localTasks,...cloudTasks.filter(t=>!localIds.has(t.id))]
+          : [...cloudTasks,...localTasks.filter(t=>!cloudIds.has(t.id))];
+        state={tasks:merged};
+        if(localDraftChanged || (localDraft && !currentDraft()))setDraftValue(localDraft);
+        try{localStorage.setItem(STORAGE,JSON.stringify(state));}catch(e){}
+        lastSavedSnapshot=JSON.stringify(state);
+        render();
+        if(localTasksChanged||localDraftChanged||localTasks.length){
+          localChangeAt=Date.now();
+          queueCloudSave();
+        }
+        updateCloudStatus("Cloud: reconnected · local and cloud tasks reconciled");
+      }
+    }catch(error){
+      console.warn("Daily Sort cloud reconnect retry failed",error);
+      updateCloudStatus("Cloud: retrying · local tasks remain available");
+    }finally{cloudReconnectBusy=false;}
+  }
+  internetProbeBusy=false;
+}
+checkInternetEveryFiveSeconds();
+setInterval(checkInternetEveryFiveSeconds,5000);
+window.addEventListener("online",checkInternetEveryFiveSeconds);
+window.addEventListener("offline",()=>{
+  const badge=document.getElementById("networkStatus");
+  if(badge){badge.classList.remove("is-online");badge.classList.add("is-offline");badge.innerHTML="<i></i> No internet connection";}
+  updateCloudStatus("Cloud: offline · changes saved on this device");
+});
 
 const UTC_OFFSETS=[
   ["-12:00","Baker Island, Howland Island"],["-11:00","American Samoa, Niue"],["-10:00","Hawaii, United States"],
