@@ -1239,7 +1239,7 @@ body[data-theme-motion="diwali"] .theme-particle{animation-name:themeFirework;to
   header .brand h1{font-size:19px!important}
   header .subtitle,header .clock{display:none!important}
   .capture{display:flex!important;flex-direction:row!important;align-items:stretch!important;gap:5px!important;padding:5px!important;margin:0 0 4px!important}
-  .capture textarea{min-height:36px!important;height:38px!important;max-height:48px!important;padding:5px 8px!important;font-size:12px!important;resize:none!important}
+  .capture textarea{min-height:36px!important;height:38px;max-height:none!important;padding:5px 8px!important;font-size:12px!important;resize:vertical!important}
   .capture-actions{display:grid!important;grid-template-columns:1fr!important;grid-template-rows:1fr 1fr!important;width:120px!important;min-width:120px!important;gap:3px!important}
   .capture-actions .btn{min-height:17px!important;height:17px!important;padding:1px 4px!important;font-size:9px!important;line-height:1!important;white-space:nowrap!important}
   .draft-tools{display:none!important}
@@ -2173,7 +2173,7 @@ body:not(.dynamic-panels) .panel>.cards{
 .capture-editor-wrap{position:relative!important;display:flex!important;min-width:0!important;width:100%!important;}
 .capture-editor-wrap textarea{
   display:block!important;flex:1 1 auto!important;width:100%!important;min-width:0!important;
-  min-height:96px!important;height:96px!important;max-height:none!important;
+  min-height:96px!important;height:96px;max-height:none!important;
   resize:vertical!important;overflow:auto!important;padding:12px 14px!important;
   font-size:14px!important;line-height:1.45!important;box-sizing:border-box!important;
 }
@@ -2193,7 +2193,7 @@ body:not(.dynamic-panels) .panel>.cards{
 @media(max-width:649px) and (orientation:portrait){.board{grid-template-columns:minmax(0,1fr)!important;}}
 @media(max-width:1000px){
   .capture{grid-template-columns:minmax(0,1fr) minmax(150px,178px)!important;padding:9px!important;gap:8px!important;}
-  .capture-editor-wrap textarea{min-height:90px!important;height:90px!important;font-size:13px!important;}
+  .capture-editor-wrap textarea{min-height:90px!important;height:90px;font-size:13px!important;}
   .capture-actions .btn{min-height:42px!important;font-size:12px!important;padding:7px 6px!important;}
   .panel-head{min-height:74px!important;padding:11px 12px!important;gap:8px!important;}
   .panel-head>div:first-child>div:last-child,.panel-title{font-size:clamp(25px,4.2vw,34px)!important;font-weight:900!important;line-height:1.08!important;letter-spacing:-.5px!important;white-space:normal!important;}
@@ -2205,7 +2205,7 @@ body:not(.dynamic-panels) .panel>.cards{
 @media(max-width:649px){
   .capture{grid-template-columns:minmax(0,1fr)!important;}
   .capture-actions{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:auto!important;}
-  .capture-editor-wrap textarea{min-height:112px!important;height:112px!important;}
+  .capture-editor-wrap textarea{min-height:112px!important;height:112px;}
   .panel-head>div:first-child>div:last-child,.panel-title{font-size:27px!important;}
 }
 @media(max-width:380px){
@@ -2290,11 +2290,11 @@ body:not(.dynamic-panels) .panel>.cards{
 .card[data-task-color] .toggle-list-heading{background:transparent!important;}
 @media(min-width:650px) and (max-width:1100px){
   .capture{grid-template-columns:minmax(0,1fr) minmax(168px,190px)!important;}
-  .capture-editor-wrap textarea{min-height:104px!important;height:104px!important;resize:vertical!important;}
+  .capture-editor-wrap textarea{min-height:104px!important;height:104px;resize:vertical!important;}
   .capture-actions .btn{min-height:46px!important;font-size:13px!important;}
 }
 @media(max-width:649px){
-  .capture-editor-wrap textarea{min-height:118px!important;height:118px!important;resize:vertical!important;}
+  .capture-editor-wrap textarea{min-height:118px!important;height:118px;resize:vertical!important;}
   .capture-actions .btn{min-height:46px!important;font-size:13px!important;}
 }
 
@@ -2397,16 +2397,21 @@ body:not(.dynamic-panels) .panel>.cards{
 }
 
 
-/* Daily Sort v73: remove the custom paste-box arrow and preserve the native textarea resize grip. */
-.capture-editor-wrap{position:relative!important;min-width:0!important;width:100%!important;}
+/* Daily Sort v74: allow native vertical resizing of #bulkInput without !important height locks. */
+.capture{
+  align-items:start!important;
+}
+.capture-editor-wrap{
+  position:relative!important;display:block!important;min-width:0!important;width:100%!important;
+}
 .capture-editor-wrap textarea,
 .capture textarea#bulkInput{
   display:block!important;box-sizing:border-box!important;width:100%!important;min-width:0!important;
-  resize:vertical!important;overflow:auto!important;max-height:none!important;
+  min-height:96px!important;max-height:none!important;
+  resize:vertical!important;overflow:auto!important;
   padding:12px 14px!important;
 }
-/* Keep the browser's native resize handle available in split-window and full-width layouts. */
-@media (min-width:650px), (max-width:649px){
+@media (max-width:900px) and (orientation:landscape){
   .capture-editor-wrap textarea,
-  .capture textarea#bulkInput{resize:vertical!important;overflow:auto!important;}
+  .capture textarea#bulkInput{min-height:36px!important;resize:vertical!important;overflow:auto!important;}
 }

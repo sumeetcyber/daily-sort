@@ -249,7 +249,51 @@ function addTasksFromText(zone="today"){
   save(); render();
   toast((addedTasks===1?"Added":""+addedTasks+" added")+" to "+(zone==="later"?"Not Today":"Today")+" ✨");
 }
+function syncZoneEditsFromDom(zone){
+  const container=document.getElementById(zone==="later"?"laterCards":"todayCards");
+  if(!container)return;
+  container.querySelectorAll(".card").forEach(card=>{
+    const t=state.tasks.find(x=>x.id===card.dataset.id);
+    if(!t)return;
+    const titleEditor=card.querySelector('[data-action="title"]');
+    if(titleEditor){
+      const value=taskEditorText(titleEditor);
+      const typedColor=parseColorSyntax(value);
+      const currentColor=parseColorSyntax(t.text).name;
+      t.text=typedColor.name?value:withColorSyntax(value,currentColor);
+    }else if(card.querySelector('[data-action="toggle-list-title"]')){
+      const parsed=parseToggleList(t.text);
+      if(parsed){
+        const listEl=card.querySelector(".toggle-list");
+        const colorInfo=parseColorSyntax(t.text);
+        const listTitle=(card.querySelector('[data-action="toggle-list-title"]')?.value||parsed.title||"Checklist").trim()||"Checklist";
+        const lines=listEl
+          ? [...listEl.querySelectorAll(":scope > .toggle-list-row")].map(row=>{
+              const check=row.querySelector('[data-action="toggle-item"]');
+              const label=row.querySelector('[data-action="edit-item"]');
+              return (check?.checked?"[x] ":"[ ] ")+(label?.value??"");
+            })
+          : parsed.map(item=>(item.done?"[x] ":"[ ] ")+(item.text??""));
+        const listSource="++++ "+listTitle+" ////\n"+lines.join("\n")+"\n++++";
+        t.text=colorInfo.name?withColorSyntax(listSource,colorInfo.name):listSource;
+      }
+    }
+    const notesEl=card.querySelector('[data-action="notes"]');
+    if(notesEl)t.notes=notesEl.value;
+  });
+  container.querySelectorAll(".section-header-card").forEach(header=>{
+    const item=state.tasks.find(x=>x.id===header.dataset.id);
+    const editor=header.querySelector(".section-header-title");
+    if(!item||!editor)return;
+    const value=(editor.innerText||editor.textContent||"").replace(/\r/g,"").trim();
+    const typed=parseColorSyntax(value);
+    const existing=parseColorSyntax(item.text);
+    const chosen=typed.name||existing.name;
+    item.text=withColorSyntax(typed.name?typed.body:value,chosen);
+  });
+}
 function dumpZone(zone){
+  syncZoneEditsFromDom(zone);
   const sequence=state.tasks.filter(t=>(t.zone==="later"?"later":"today")===zone);
   if(!sequence.length){toast("No tasks to dump");return;}
   const output=[];let i=0;
@@ -260,23 +304,29 @@ function dumpZone(zone){
       while(j<sequence.length&&!sequence[j].isHeader&&!sequence[j].isHeaderEnd){
         const t=sequence[j],notes=String(t.notes??"").trim();
         const body=notes?String(t.text??"")+"\n\n~~~~Notes:\n"+notes+"\n~~~~":String(t.text??"");
-        children.push(body.includes("\n")||body.includes("\r")?">>>>"+body+"<<<<":body);
+        if(body.trim())children.push(body.includes("\n")||body.includes("\r")?">>>>"+body+"<<<<":body);
         j++;
       }
-      if(children.length)output.push("(((((((( "+String(item.text??"")+"\n"+children.join("\n")+"\n))))))))");
+      const headerLabel=String(item.text??"").trim();
+      if(children.length)output.push("(((((((( "+headerLabel+"\n"+children.join("\n")+"\n))))))))");
+      else if(headerLabel)output.push("(((((((( "+headerLabel+" ))))))))");
       i=j+(sequence[j]?.isHeaderEnd?1:0);continue;
     }
     if(item.isHeaderEnd){i++;continue;}
     const notes=String(item.notes??"").trim();
     const body=notes?String(item.text??"")+"\n\n~~~~Notes:\n"+notes+"\n~~~~":String(item.text??"");
-    output.push(body.includes("\n")||body.includes("\r")?">>>>"+body+"<<<<":body);i++;
+    if(body.trim())output.push(body.includes("\n")||body.includes("\r")?">>>>"+body+"<<<<":body);
+    i++;
   }
   const box=document.getElementById("bulkInput");
-  box.value=[box.value.trim(),...output].filter(Boolean).join("\n");
-  persistDraft();
+  if(output.length){
+    box.value=[box.value.trim(),...output].filter(Boolean).join("\n");
+    localDraftChangeAt=Date.now();
+    persistDraft();
+  }
   const ids=new Set(sequence.map(t=>t.id));state.tasks=state.tasks.filter(t=>!ids.has(t.id));
   selectedTaskIds.clear();save();render();box.focus();
-  toast(sequence.filter(isRegularTask).length+" entries moved to the paste box");
+  toast(output.length+" entries moved to the paste box");
 }
 
 const selectedTaskIds = new Set();
@@ -603,21 +653,22 @@ function bindToggleRowControls(card,t,syncToggleText){
 }
 
 function taskEditorText(editor){
-  const text=editor?.querySelector('[data-task-text]');
-  if(!text)return '';
-  return (text.innerText||text.textContent||'').replace(/\u00a0/g,' ').replace(/\r/g,'');
+  if(!editor)return '';
+  return (editor.innerText||editor.textContent||'').replace(/\u00a0/g,' ').replace(/\r/g,'');
 }
 function insertTaskEditorBreak(editor){
-  const text=editor.querySelector('[data-task-text]');if(!text)return;
+  const target=editor?.querySelector('[data-task-text]')||editor;if(!target)return;
   const selection=window.getSelection();let range;
-  if(selection&&selection.rangeCount&&text.contains(selection.anchorNode))range=selection.getRangeAt(0);
-  else{range=document.createRange();range.selectNodeContents(text);range.collapse(false);}
+  if(selection&&selection.rangeCount&&editor.contains(selection.anchorNode))range=selection.getRangeAt(0);
+  else{range=document.createRange();range.selectNodeContents(target);range.collapse(false);}
   range.deleteContents();const br=document.createElement('br');range.insertNode(br);
   range.setStartAfter(br);range.collapse(true);selection.removeAllRanges();selection.addRange(range);
 }
 function focusTaskEditor(editor){
-  editor?.focus();const text=editor?.querySelector('[data-task-text]');if(!text)return;
-  const range=document.createRange();range.selectNodeContents(text);range.collapse(false);
+  if(!editor)return;
+  editor.focus();
+  const target=editor.querySelector('[data-task-text]')||editor;
+  const range=document.createRange();range.selectNodeContents(target);range.collapse(false);
   const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);
 }
 
@@ -712,15 +763,18 @@ function bindActions(){
     };
     const syncToggleText=()=>{
       const parsed=parseToggleList(t.text);if(!parsed)return;
-      const rows=[...card.querySelectorAll(".toggle-list-row")];
+      const listEl=card.querySelector(".toggle-list");
       const colorInfo=parseColorSyntax(t.text);
       const titleEditor=card.querySelector('[data-action="toggle-list-title"]');
       const listTitle=(titleEditor?.value||parsed.title||"Checklist").trim()||"Checklist";
-      const listSource="++++ "+listTitle+" ////\n"+rows.map(row=>{
-        const check=row.querySelector('[data-action="toggle-item"]');
-        const label=row.querySelector('[data-action="edit-item"]');
-        return (check?.checked?"[x] ":"[ ] ")+(label?.value??"");
-      }).join("\n")+"\n++++";
+      const lines=listEl
+        ? [...listEl.querySelectorAll(":scope > .toggle-list-row")].map(row=>{
+            const check=row.querySelector('[data-action="toggle-item"]');
+            const label=row.querySelector('[data-action="edit-item"]');
+            return (check?.checked?"[x] ":"[ ] ")+(label?.value??"");
+          })
+        : parsed.map(item=>(item.done?"[x] ":"[ ] ")+(item.text??""));
+      const listSource="++++ "+listTitle+" ////\n"+lines.join("\n")+"\n++++";
       t.text=colorInfo.name?withColorSyntax(listSource,colorInfo.name):listSource;
       save();
     };
@@ -926,7 +980,7 @@ function addQuickItem(zone,kind){
     state.tasks.push(item);
   }
   save();render();
-  if(item){const node=document.querySelector(`[data-id="${item.id}"] ${focusSelector}`);if(node){node.focus();if(node.select)node.select();}}
+  if(item){const node=document.querySelector(`[data-id="${item.id}"] ${focusSelector}`);if(node){if(kind==='task')focusTaskEditor(node);else{node.focus();if(node.select)node.select();}}}
   document.querySelectorAll('.quick-add-menu').forEach(menu=>menu.hidden=true);
   document.querySelectorAll('.quick-add-btn').forEach(button=>button.setAttribute('aria-expanded','false'));
   toast(kind==='header'?'Header added':kind==='checklist'?'Checklist added':'Task added');
