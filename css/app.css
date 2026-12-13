@@ -2174,18 +2174,9 @@ body:not(.dynamic-panels) .panel>.cards{
 .capture-editor-wrap textarea{
   display:block!important;flex:1 1 auto!important;width:100%!important;min-width:0!important;
   min-height:96px!important;height:96px!important;max-height:none!important;
-  resize:vertical!important;overflow:auto!important;padding:12px 42px 12px 14px!important;
+  resize:vertical!important;overflow:auto!important;padding:12px 14px!important;
   font-size:14px!important;line-height:1.45!important;box-sizing:border-box!important;
 }
-.capture-expand{
-  position:absolute!important;right:7px!important;bottom:7px!important;z-index:4!important;
-  width:29px!important;height:29px!important;display:grid!important;place-items:center!important;
-  border:1px solid var(--line)!important;border-radius:8px!important;
-  background:var(--button,var(--panel))!important;color:var(--text)!important;
-  font-size:17px!important;font-weight:800!important;line-height:1!important;cursor:pointer!important;
-}
-.capture-expand:hover{background:var(--soft,var(--accent-soft))!important;border-color:var(--accent)!important}
-.capture.capture-expanded .capture-editor-wrap textarea{height:260px!important;min-height:260px!important;}
 .capture-actions{display:grid!important;grid-template-rows:1fr 1fr!important;grid-template-columns:minmax(0,1fr)!important;gap:8px!important;width:100%!important;min-width:0!important;}
 .capture-actions .btn{min-height:43px!important;height:auto!important;padding:8px 11px!important;font-size:13px!important;line-height:1.2!important;white-space:normal!important;}
 .draft-tools{display:flex!important;align-items:center!important;justify-content:center!important;gap:12px!important;flex-wrap:wrap!important;min-height:30px!important;margin:-8px auto 12px!important;font-size:11px!important;color:var(--muted)!important;}
@@ -2297,7 +2288,6 @@ body:not(.dynamic-panels) .panel>.cards{
 .card>.card-main>.task-body>.card-tools .check{appearance:none!important;-webkit-appearance:none!important;}
 .card[data-task-color] .task-body,.card[data-task-color] .card-main{background:transparent!important;}
 .card[data-task-color] .toggle-list-heading{background:transparent!important;}
-.capture-expand{touch-action:manipulation!important;}
 @media(min-width:650px) and (max-width:1100px){
   .capture{grid-template-columns:minmax(0,1fr) minmax(168px,190px)!important;}
   .capture-editor-wrap textarea{min-height:104px!important;height:104px!important;resize:vertical!important;}
@@ -2404,4 +2394,19 @@ body:not(.dynamic-panels) .panel>.cards{
 .card[data-task-color] .toggle-list-row input[type="checkbox"]:checked{
   border-color:var(--task-fg)!important;
   background-image:linear-gradient(var(--task-fg),var(--task-fg))!important;
+}
+
+
+/* Daily Sort v73: remove the custom paste-box arrow and preserve the native textarea resize grip. */
+.capture-editor-wrap{position:relative!important;min-width:0!important;width:100%!important;}
+.capture-editor-wrap textarea,
+.capture textarea#bulkInput{
+  display:block!important;box-sizing:border-box!important;width:100%!important;min-width:0!important;
+  resize:vertical!important;overflow:auto!important;max-height:none!important;
+  padding:12px 14px!important;
+}
+/* Keep the browser's native resize handle available in split-window and full-width layouts. */
+@media (min-width:650px), (max-width:649px){
+  .capture-editor-wrap textarea,
+  .capture textarea#bulkInput{resize:vertical!important;overflow:auto!important;}
 }

@@ -1611,14 +1611,6 @@ document.getElementById("applySelectedColor").onclick=applyColorToSelected;
 document.getElementById("removeSelectedColor").onclick=removeColorFromSelected;
 document.getElementById("selectAllTasks").onclick=selectAllTasks;
 document.getElementById("removeAllColors").onclick=removeAllTaskColors;
-const expandCaptureButton=document.getElementById('expandCapture');
-expandCaptureButton?.addEventListener('click',()=>{
-  const capture=document.querySelector('.capture');const expanded=capture.classList.toggle('capture-expanded');
-  expandCaptureButton.setAttribute('aria-expanded',expanded?'true':'false');
-  expandCaptureButton.setAttribute('aria-label',expanded?'Shrink paste box':'Expand paste box');
-  expandCaptureButton.title=expanded?'Shrink paste box':'Expand paste box';
-  expandCaptureButton.textContent=expanded?'⤡':'⤢';
-});
 document.getElementById('refreshApp')?.addEventListener('click',async()=>{
   const button=document.getElementById('refreshApp');button.disabled=true;button.textContent='↻ Checking…';
   try{if('serviceWorker' in navigator){const reg=await navigator.serviceWorker.getRegistration();if(reg)await reg.update();}}catch(e){}
