@@ -922,15 +922,14 @@ function addQuickItem(zone,kind){
     item={id:id(),text:'++++ Checklist ////\n[ ] New subtask\n++++',notes:'',zone,done:false,open:false,listCollapsed:false,created:now};
     state.tasks.push(item);focusSelector='[data-action="edit-item"]';
   }else{
-    const text=kind==='emoji'?'✅ #️⃣ 🧵':'';
-    item={id:id(),text,notes:'',zone,done:false,open:false,created:now};
+    item={id:id(),text:'',notes:'',zone,done:false,open:false,created:now};
     state.tasks.push(item);
   }
   save();render();
   if(item){const node=document.querySelector(`[data-id="${item.id}"] ${focusSelector}`);if(node){node.focus();if(node.select)node.select();}}
   document.querySelectorAll('.quick-add-menu').forEach(menu=>menu.hidden=true);
   document.querySelectorAll('.quick-add-btn').forEach(button=>button.setAttribute('aria-expanded','false'));
-  toast(kind==='header'?'Header added':kind==='checklist'?'Checklist added':kind==='emoji'?'Emoji string added':'Task added');
+  toast(kind==='header'?'Header added':kind==='checklist'?'Checklist added':'Task added');
 }
 function pruneEmptySectionMarkers(){
   const result=[];let activeHeader=null,children=[];

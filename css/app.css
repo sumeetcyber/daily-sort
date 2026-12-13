@@ -2307,3 +2307,101 @@ body:not(.dynamic-panels) .panel>.cards{
   .capture-editor-wrap textarea{min-height:118px!important;height:118px!important;resize:vertical!important;}
   .capture-actions .btn{min-height:46px!important;font-size:13px!important;}
 }
+
+
+/* Daily Sort v72 — split-screen sizing, toolbar grid, and contained checkbox marks. */
+/* Split-screen panel titles are 10px smaller than the current compact-window size. */
+@media (min-width:650px) and (max-width:1100px), (max-width:649px) and (orientation:landscape){
+  .panel-title{
+    font-size:calc(clamp(25px,4.2vw,34px) - 10px)!important;
+    line-height:1.08!important;
+  }
+}
+
+/* Main toolbar: three controls in row one, four controls in row two. */
+.toolbar{
+  display:grid!important;
+  grid-template-columns:repeat(12,minmax(0,1fr))!important;
+  grid-template-rows:auto auto!important;
+  align-items:stretch!important;
+  gap:7px!important;
+}
+.toolbar>#clearCompleted{grid-column:1 / span 4!important;grid-row:1!important;}
+.toolbar>#exportData{grid-column:5 / span 4!important;grid-row:1!important;}
+.toolbar>#importBtn{grid-column:9 / span 4!important;grid-row:1!important;}
+.toolbar>#sessionBtn{grid-column:1 / span 3!important;grid-row:2!important;}
+.toolbar>#undoAction{grid-column:4 / span 3!important;grid-row:2!important;}
+.toolbar>#redoAction{grid-column:7 / span 3!important;grid-row:2!important;}
+.toolbar>#removeAllColors{grid-column:10 / span 3!important;grid-row:2!important;}
+.toolbar>.btn{
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  width:100%!important;min-width:0!important;min-height:40px!important;
+  padding:7px 5px!important;text-align:center!important;white-space:normal!important;
+  overflow-wrap:anywhere!important;line-height:1.15!important;box-sizing:border-box!important;
+}
+@media(max-width:520px){
+  .toolbar{gap:5px!important;padding:6px!important;}
+  .toolbar>.btn{min-height:36px!important;padding:5px 3px!important;font-size:10px!important;}
+}
+
+/* Completion circle: keep the entire tick inside the circle and make it bolder. */
+.card>.card-main>.task-body>.card-tools .check{
+  position:relative!important;display:grid!important;place-items:center!important;
+  box-sizing:border-box!important;overflow:hidden!important;
+  border-radius:50%!important;padding:0!important;line-height:1!important;
+  background:transparent!important;outline:none!important;box-shadow:none!important;
+}
+.card.done>.card-main>.task-body>.card-tools .check{
+  background:var(--task-color,var(--accent))!important;
+  border-color:var(--task-color,var(--accent))!important;
+}
+.card.done>.card-main>.task-body>.card-tools .check::after{
+  content:"✓"!important;position:absolute!important;
+  top:0!important;right:0!important;bottom:0!important;left:0!important;
+  display:grid!important;place-items:center!important;
+  color:#fff!important;font-family:Arial,sans-serif!important;
+  font-size:19px!important;font-weight:900!important;line-height:1!important;
+  -webkit-text-stroke:.35px #fff!important;
+  transform:translateY(-.5px) scaleX(1.08)!important;
+  pointer-events:none!important;
+}
+.card>.card-main>.task-body>.card-tools .check:focus,
+.card>.card-main>.task-body>.card-tools .check:focus-visible,
+.card>.card-main>.task-body>.card-tools .check:active{
+  outline:none!important;outline-offset:0!important;box-shadow:none!important;
+}
+
+/* Square checkboxes use a small filled square, not a browser checkmark. */
+.toggle-list-row input[type="checkbox"],
+.card>.card-main>.task-body>.card-tools .select-task{
+  appearance:none!important;-webkit-appearance:none!important;
+  display:inline-block!important;position:relative!important;flex:none!important;
+  box-sizing:border-box!important;width:19px!important;height:19px!important;
+  min-width:19px!important;min-height:19px!important;margin:0 2px!important;padding:0!important;
+  border:2px solid var(--task-color,var(--muted))!important;
+  border-radius:3px!important;background-color:var(--input,var(--panel))!important;
+  background-image:none!important;background-repeat:no-repeat!important;
+  background-position:center!important;background-size:8px 8px!important;
+  accent-color:var(--task-color,var(--accent))!important;
+  outline:none!important;box-shadow:none!important;cursor:pointer!important;
+  vertical-align:middle!important;overflow:hidden!important;
+}
+.toggle-list-row input[type="checkbox"]:checked,
+.card>.card-main>.task-body>.card-tools .select-task:checked{
+  border-color:var(--task-color,var(--accent))!important;
+  background-color:var(--input,var(--panel))!important;
+  background-image:linear-gradient(var(--task-color,var(--accent)),var(--task-color,var(--accent)))!important;
+}
+.toggle-list-row input[type="checkbox"]:focus,
+.toggle-list-row input[type="checkbox"]:focus-visible,
+.card>.card-main>.task-body>.card-tools .select-task:focus,
+.card>.card-main>.task-body>.card-tools .select-task:focus-visible{
+  outline:none!important;box-shadow:none!important;
+}
+.card[data-task-color] .toggle-list-row input[type="checkbox"]{
+  border-color:color-mix(in srgb,var(--task-color) 72%,var(--task-fg))!important;
+}
+.card[data-task-color] .toggle-list-row input[type="checkbox"]:checked{
+  border-color:var(--task-fg)!important;
+  background-image:linear-gradient(var(--task-fg),var(--task-fg))!important;
+}
